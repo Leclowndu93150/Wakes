@@ -2,6 +2,8 @@ package com.leclowndu93150.wakes.simulation;
 
 import com.leclowndu93150.wakes.config.WakesConfig;
 import com.leclowndu93150.wakes.utils.WakesUtils;
+import it.unimi.dsi.fastutil.longs.Long2FloatMap;
+import it.unimi.dsi.fastutil.longs.Long2FloatOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongIterator;
@@ -309,6 +311,23 @@ public class WakeNode {
             return pixelsToNodes(pixelsAffected, y, waveStrength, velocity);
         }
 
+        public static Set<WakeNode> fadingTrail(List<Vec3> points, int y, float strength, float width, int lifetime) {
+            Long2FloatOpenHashMap values = new Long2FloatOpenHashMap();
+            LongArrayList pixels = new LongArrayList();
+            for (int i = 1; i < points.size(); i++) {
+                float value = strength * (1 - (i - 0.5f) / lifetime);
+                Vec3 from = points.get(i);
+                Vec3 to = points.get(i - 1);
+                pixels.clear();
+                addThickTrailPixels(new Trail(from.x, from.z, to.x, to.z), width, pixels);
+                for (LongIterator iterator = pixels.iterator(); iterator.hasNext();) {
+                    long pixel = iterator.nextLong();
+                    values.put(pixel, Math.max(values.get(pixel), value));
+                }
+            }
+            return pixelsToNodes(values, y);
+        }
+
         private static void addThickTrailPixels(Trail trail, float width, LongArrayList pixelsAffected) {
             // Skip wake generation for very large distances (likely teleports)
             double distanceSq = (trail.toX - trail.fromX) * (trail.toX - trail.fromX) + (trail.toZ - trail.fromZ) * (trail.toZ - trail.fromZ);
@@ -387,6 +406,25 @@ public class WakeNode {
                 nodesAffected.add(node);
             }
             return nodesAffected;
+        }
+
+        private static Set<WakeNode> pixelsToNodes(Long2FloatOpenHashMap values, int y) {
+            int res = WakeHandler.resolution.res;
+            int power = WakeHandler.resolution.power;
+            Long2ObjectOpenHashMap<WakeNode> nodes = new Long2ObjectOpenHashMap<>();
+            for (Long2FloatMap.Entry entry : values.long2FloatEntrySet()) {
+                long pixel = entry.getLongKey();
+                int x = (int) (pixel >> 32);
+                int z = (int) pixel;
+                long key = WakesUtils.posAsLong(x >> power, z >> power);
+                WakeNode node = nodes.get(key);
+                if (node == null) {
+                    node = new WakeNode(key, y);
+                    nodes.put(key, node);
+                }
+                node.simulationNode.setInitialValue(WakesUtils.posAsLong(x % res, z % res), entry.getFloatValue());
+            }
+            return new HashSet<>(nodes.values());
         }
 
         public static class Trail {

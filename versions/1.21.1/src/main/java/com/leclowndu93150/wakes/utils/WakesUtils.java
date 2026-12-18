@@ -2,6 +2,7 @@ package com.leclowndu93150.wakes.utils;
 
 import com.leclowndu93150.wakes.WakesClient;
 import com.leclowndu93150.wakes.compat.ModCompat;
+import com.leclowndu93150.wakes.compat.fishnships.FishNShipsCompat;
 import com.leclowndu93150.wakes.compat.sable.SableCompat;
 import com.leclowndu93150.wakes.config.WakesConfig;
 import com.leclowndu93150.wakes.config.enums.EffectSpawningRule;
@@ -10,8 +11,11 @@ import com.leclowndu93150.wakes.particle.ModParticles;
 import com.leclowndu93150.wakes.particle.WithOwnerParticleType;
 import com.leclowndu93150.wakes.simulation.WakeHandler;
 import com.leclowndu93150.wakes.simulation.WakeNode;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.function.LongConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -32,6 +36,11 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public class WakesUtils {
+
+    private static final int VESSEL_TRAIL_TICKS = 40;
+    private static final int VESSEL_TRAIL_LEAD_TICKS = 2;
+    private static final float VESSEL_TRAIL_STRENGTH = 0.5F;
+    private static final Map<Entity, ArrayDeque<Vec3>> VESSEL_STERNS = new WeakHashMap<>();
 
     public static void placeFallSplash(Entity entity) {
         WakeHandler wakeHandler = WakeHandler.getInstance(entity.level()).orElse(null);
@@ -73,6 +82,7 @@ public class WakesUtils {
         ProducesWake producer = (ProducesWake) entity;
         double velocity = producer.wakes$getHorizontalVelocity();
         int y = (int) Math.floor(producer.wakes$wakeHeight());
+        FishNShipsCompat.Hull hull = FishNShipsCompat.hull(entity);
 
         if (entity instanceof Boat boat) {
             for (WakeNode node : WakeNode.Factory.rowingNodes(boat, y)) {
@@ -81,6 +91,8 @@ public class WakesUtils {
             if (WakesConfig.APPEARANCE.spawnParticles.get()) {
                 WakesUtils.spawnPaddleSplashCloudParticle(entity.level(), boat);
             }
+        } else if (hull != null) {
+            spawnFishNShipsPaddleWakes(entity, wakeHandler, y);
         }
       
         // TODO FIX ENTERING BOAT CREATES LONG WAKE
@@ -88,6 +100,10 @@ public class WakesUtils {
         //     ((ProducesWake) entity).setPrevPos(null);
         // }
         Vec3 prevPos = producer.wakes$getPrevPos();
+        if (hull != null) {
+            placeVesselTrail(entity, hull, prevPos == null, wakeHandler, y, velocity);
+            return;
+        }
         if (prevPos == null) {
             return;
         }
@@ -108,6 +124,48 @@ public class WakesUtils {
         }
     }
 
+    private static void placeVesselTrail(Entity vessel, FishNShipsCompat.Hull hull, boolean restart, WakeHandler wakeHandler, int y, double velocity) {
+        ArrayDeque<Vec3> sterns = VESSEL_STERNS.computeIfAbsent(vessel, key -> new ArrayDeque<>());
+        if (restart) {
+            sterns.clear();
+        }
+        Vec3 stern = vessel.position().subtract(Vec3.directionFromRotation(0, vessel.getYRot()).scale(hull.stern()));
+        if (ModCompat.isSableLoaded()) {
+            Object subLevel = SableCompat.findSubLevelWithFluidUnder(vessel);
+            if (subLevel != null) {
+                stern = SableCompat.toLocalPos(subLevel, stern);
+            }
+        }
+        sterns.addFirst(stern);
+        while (sterns.size() > VESSEL_TRAIL_TICKS + 1) {
+            sterns.removeLast();
+        }
+        float strength = (float) (WakesConfig.GENERAL.initialStrength.get() * velocity);
+        if (strength < 1) {
+            return;
+        }
+        Vec3 dir = Vec3.directionFromRotation(0, vessel.getYRot());
+        List<Vec3> path = new ArrayList<>(sterns.size() + 1);
+        path.add(sterns.getFirst().add(dir.scale(Math.min(velocity * VESSEL_TRAIL_LEAD_TICKS, hull.stern()))));
+        path.addAll(sterns);
+        for (WakeNode node : WakeNode.Factory.fadingTrail(path, y, strength * VESSEL_TRAIL_STRENGTH, hull.beam(), VESSEL_TRAIL_TICKS)) {
+            wakeHandler.insert(node);
+        }
+    }
+
+    private static void spawnFishNShipsPaddleWakes(Entity vessel, WakeHandler wakeHandler, int y) {
+        double velocity = vessel.getDeltaMovement().horizontalDistance();
+        Vec3 dir = Vec3.directionFromRotation(0, vessel.getYRot()).scale(velocity);
+        for (Vec3 paddle : FishNShipsCompat.paddlesInWater(vessel, y)) {
+            for (WakeNode node : WakeNode.Factory.nodeTrail(paddle.x, paddle.z, paddle.x + dir.x * 2, paddle.z + dir.z * 2, y, WakesConfig.GENERAL.paddleStrength.get(), velocity)) {
+                wakeHandler.insert(node);
+            }
+            if (WakesConfig.APPEARANCE.spawnParticles.get()) {
+                vessel.level().addParticle(ModParticles.SPLASH_CLOUD.get(), paddle.x, ((ProducesWake) vessel).wakes$wakeHeight(), paddle.z, 0, 0, 0);
+            }
+        }
+    }
+
     public static EffectSpawningRule getEffectRuleFromSource(Entity source) {
         if (source == null) {
             return EffectSpawningRule.DISABLED;
@@ -115,8 +173,8 @@ public class WakesUtils {
         if (WakesConfig.getMobBlacklist().contains(source.getType())) {
             return EffectSpawningRule.DISABLED;
         }
-        if (source instanceof Boat boat) {
-            List<Entity> passengers = boat.getPassengers();
+        if (source instanceof Boat || FishNShipsCompat.isVessel(source)) {
+            List<Entity> passengers = source.getPassengers();
             if (passengers.contains(Minecraft.getInstance().player)) {
                 return WakesConfig.GENERAL.boatSpawning.get();
             }

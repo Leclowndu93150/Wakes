@@ -17,7 +17,7 @@ public abstract class SimulationNode {
         this.initialValues = new float[res+2][res+2];
     }
 
-    public void setInitialValue(long pos, int val) {
+    public void setInitialValue(long pos, float val) {
         float resFactor = res / 16f;
         int[] xz = WakesUtils.longAsPos(pos);
         if (xz[0] < 0) xz[0] += res;

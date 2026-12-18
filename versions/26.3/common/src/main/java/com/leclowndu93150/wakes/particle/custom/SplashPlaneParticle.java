@@ -1,5 +1,6 @@
 package com.leclowndu93150.wakes.particle.custom;
 
+import com.leclowndu93150.wakes.compat.fishnships.FishNShipsCompat;
 import com.leclowndu93150.wakes.config.WakesConfig;
 import com.leclowndu93150.wakes.duck.ProducesWake;
 import com.leclowndu93150.wakes.particle.ModParticles;
@@ -83,20 +84,23 @@ public class SplashPlaneParticle extends Particle {
 
     private void aliveTick(ProducesWake wakeProducer) {
         Vec3 vel = this.owner.getDeltaMovement();
-        if (this.owner instanceof AbstractBoat) {
+        FishNShipsCompat.Hull hull = FishNShipsCompat.hull(this.owner);
+        if (this.owner instanceof AbstractBoat || hull != null) {
             this.yaw = -this.owner.getYRot();
         } else {
             this.yaw = 90f - (float) (180f / Math.PI * Math.atan2(vel.z, vel.x));
         }
+        float length = hull == null ? this.owner.getBbWidth() : hull.bowReach();
+        float width = hull == null ? this.owner.getBbWidth() : hull.beam();
         this.direction = Vec3.directionFromRotation(0, -this.yaw);
-        Vec3 planeOffset = direction.scale(this.owner.getBbWidth() + WakesConfig.APPEARANCE.splashPlaneOffset.get());
+        Vec3 planeOffset = direction.scale(length + WakesConfig.APPEARANCE.splashPlaneOffset.get());
         Vec3 planePos = this.owner.position().add(planeOffset);
         this.setPos(planePos.x, wakeProducer.wakes$wakeHeight(), planePos.z);
 
         if (vel.length() / WakesConfig.APPEARANCE.maxSplashPlaneVelocity.get() > 0.3f && WakesConfig.APPEARANCE.spawnParticles.get()) {
             Random random = new Random();
-            Vec3 particleOffset = new Vec3(-direction.z, 0, direction.x).scale(random.nextDouble() * this.owner.getBbWidth() / 4);
-            Vec3 particlePos = this.owner.position().add(direction.scale(this.owner.getBbWidth() - 0.3));
+            Vec3 particleOffset = new Vec3(-direction.z, 0, direction.x).scale(random.nextDouble() * width / 4);
+            Vec3 particlePos = this.owner.position().add(direction.scale(length - 0.3));
             Vec3 particleVelocity = Vec3.directionFromRotation((float) (45 * random.nextDouble()), (float) (-this.yaw + 30 * (random.nextDouble() - 0.5f))).scale(1.5 * vel.length());
             this.level.addParticle(ModParticles.SPLASH_CLOUD.get(), particlePos.x + particleOffset.x, this.y, particlePos.z + particleOffset.z, particleVelocity.x, particleVelocity.y, particleVelocity.z);
             this.level.addParticle(ModParticles.SPLASH_CLOUD.get(), particlePos.x - particleOffset.x, this.y, particlePos.z - particleOffset.z, particleVelocity.x, particleVelocity.y, particleVelocity.z);

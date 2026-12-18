@@ -269,10 +269,27 @@ public class WakeNode {
         }
 
         public static Set<WakeNode> thickNodeTrail(double fromX, double fromZ, double toX, double toZ, int y, float waveStrength, double velocity, float width) {
-            // Skip wake generation for very large distances (likely teleports)
+            return pixelsToNodes(thickLinePixels(fromX, fromZ, toX, toZ, width), y, waveStrength, velocity);
+        }
+
+        public static Set<WakeNode> fadingTrail(List<Vec3> points, int y, float strength, float width, int lifetime) {
+            HashMap<Long, Float> values = new HashMap<>();
+            for (int i = 1; i < points.size(); i++) {
+                float value = strength * (1 - (i - 0.5f) / lifetime);
+                Vec3 from = points.get(i);
+                Vec3 to = points.get(i - 1);
+                for (Long pixel : thickLinePixels(from.x, from.z, to.x, to.z, width)) {
+                    values.merge(pixel, value, Math::max);
+                }
+            }
+            return pixelsToNodes(values, y);
+        }
+
+        private static ArrayList<Long> thickLinePixels(double fromX, double fromZ, double toX, double toZ, float width) {
+            ArrayList<Long> pixelsAffected = new ArrayList<>();
             double distanceSq = (toX - fromX) * (toX - fromX) + (toZ - fromZ) * (toZ - fromZ);
-            if (distanceSq > 400) { // 20 blocks squared
-                return new HashSet<>();
+            if (distanceSq > 400) {
+                return pixelsAffected;
             }
 
             int res = WakeHandler.resolution.res;
@@ -283,23 +300,22 @@ public class WakeNode {
             int w = (int) (0.8 * width * res / 2);
 
             if (x1 == x2 && z1 == z2) {
-                return new HashSet<>();
+                return pixelsAffected;
             }
 
             // TODO MAKE MORE EFFICIENT THICK LINE DRAWER
             float len = (float) Math.sqrt(Math.pow(z1 - z2, 2) + Math.pow(x2 - x1, 2));
 
-            if (len > 1000) { // Arbitrary limit for pixel operations
-                return new HashSet<>();
+            if (len > 1000) {
+                return pixelsAffected;
             }
 
             float nx = (z1 - z2) / len;
             float nz = (x2 - x1) / len;
-            ArrayList<Long> pixelsAffected = new ArrayList<>();
             for (int i = -w; i < w; i++) {
                 WakesUtils.bresenhamLine((int) (x1 + nx * i), (int) (z1 + nz * i), (int) (x2 + nx * i), (int) (z2 + nz * i), pixelsAffected);
             }
-            return pixelsToNodes(pixelsAffected, y, waveStrength, velocity);
+            return pixelsAffected;
         }
 
         public static Set<WakeNode> nodeLine(double x, int y, double z, float waveStrength, Vec3 velocity, float width) {
@@ -349,6 +365,18 @@ public class WakeNode {
                 nodesAffected.add(node);
             }
             return nodesAffected;
+        }
+
+        private static Set<WakeNode> pixelsToNodes(Map<Long, Float> values, int y) {
+            int res = WakeHandler.resolution.res;
+            int power = (int) (Math.log(res) / Math.log(2));
+            HashMap<Long, WakeNode> nodes = new HashMap<>();
+            values.forEach((pixel, value) -> {
+                int[] pos = WakesUtils.longAsPos(pixel);
+                WakeNode node = nodes.computeIfAbsent(WakesUtils.posAsLong(pos[0] >> power, pos[1] >> power), key -> new WakeNode(key, y));
+                node.simulationNode.setInitialValue(WakesUtils.posAsLong(pos[0] % res, pos[1] % res), value);
+            });
+            return new HashSet<>(nodes.values());
         }
     }
 }

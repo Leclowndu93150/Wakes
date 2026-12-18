@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "com.leclowndu93150"
-version = "1.4.1"
+version = "1.4.2"
 
 prism {
     curseMaven()
@@ -27,6 +27,7 @@ prism {
         publishingDependencies {
             optional("valkyrien-skies")
             optional("alekiships")
+            optional("fish-n-ships")
         }
 
         forge {
@@ -73,6 +74,7 @@ prism {
             optional("sable")
             optional("create-aeronautics")
             optional("create")
+            optional("fish-n-ships")
         }
 
         neoforge {
@@ -97,6 +99,7 @@ prism {
             requires("baguettelib")
             optional("forge-config-api-port")
             optional("modmenu")
+            optional("fish-n-ships")
         }
 
         common {
@@ -136,6 +139,7 @@ prism {
             requires("baguettelib")
             optional("forge-config-api-port")
             optional("modmenu")
+            optional("fish-n-ships")
         }
 
         common {
@@ -175,6 +179,7 @@ prism {
             requires("baguettelib")
             optional("forge-config-api-port")
             optional("modmenu")
+            optional("fish-n-ships")
         }
 
         common {
@@ -208,21 +213,56 @@ prism {
         }
     }
 
+    version("26.4") {
+        minecraftVersions("26.4", "26.4.1")
+        changelog = """
+        Additions:
+        - Added Minecraft 26.4 and 26.4.1
+        - Added Fish N' Ships support: its boats, canoes, dinghies, sailboats, rafts and ships now leave wakes
+        """.trimIndent()
+
+        publishingDependencies {
+            requires("baguettelib")
+            optional("forge-config-api-port")
+            optional("modmenu")
+            optional("fish-n-ships")
+        }
+
+        common {
+            dependencies {
+                compileOnly("curse.maven:forge-config-api-port-547434:10245114")
+                compileOnly("curse.maven:baguettelib-1264423:10406622")
+                compileOnly("curse.maven:irisshaders-455508:10391964")
+            }
+        }
+
+        fabric {
+            loaderVersion = "0.20.1"
+            fabricApi("0.169.4+26.4")
+
+            dependencies {
+                modImplementation("curse.maven:forge-config-api-port-547434:10245114")
+                modImplementation("curse.maven:baguettelib-1264423:10406622")
+                modImplementation("curse.maven:modmenu-308702:10155875")
+                modRuntimeOnly("curse.maven:sodium-394468:10150741")
+                modRuntimeOnly("curse.maven:irisshaders-455508:10391964")
+            }
+        }
+
+        neoforge {
+            loaderVersion = "26.4.0.31-beta"
+
+            dependencies {
+                modImplementation("curse.maven:baguettelib-1264423:10406623")
+                modRuntimeOnly("curse.maven:sodium-394468:10150780")
+            }
+        }
+    }
+
     publishing {
         changelog = """
-        Shader support improvements:
-        - Fixed wakes clipping through the water surface when using shaders that animate water. Wakes are now lifted by the exact wave height of the loaded shader pack, read from the pack itself along with your in-game shader settings, instead of a one-size-fits-all guess
-        - Supported out of the box: Complementary (Reimagined, Unbound, Spooklementary, Voxlementary), Rethinking Voxels, BSL and BSL Classic, AstraLex, Insanity, Pastel, Photon, Hysteria, Sildur's Vibrant Shaders and Kappa. Packs that do not animate water are detected too and get no offset at all
-        - Added "Extra shader water offset" for the rare pack whose water animation cannot be detected automatically
-        - Fixed wake lighting under shaders. Wakes were being dimmed by a flat 50% that had nothing to do with actual light levels, which fought against the lighting the shader pack was already applying. Wakes are now lit entirely by the shader pack, so they respond properly to time of day, shadows and nearby light sources
-
-        Fixes:
-        - Fixed dedicated servers failing to start when Wakes was left in the server's mods folder.
-        - Fixed wake trails breaking up into hard square blocks when a lot of wakes were made at once. Ripples now spread smoothly across block borders instead of stopping at them, and wakes fade out gradually instead of whole blocks popping out of existence
-        - Wakes no longer flicker between neighbouring blocks of different brightness as they fade
-
         Additions:
-        - Paddling with a shovel while standing on a floating structure now makes a wake (needs Sable, 1.21.1 only)
+        - Added Fish N' Ships support: its boats, canoes, dinghies, sailboats, rafts and ships now leave wakes
         """.trimIndent()
 
         type = STABLE
